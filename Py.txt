@@ -1,0 +1,99 @@
+from EzLLMGen import EasyLLMClient
+import time
+import random
+
+class AIApp:
+    def __init__(self, api_key):
+        self.client = EasyLLMClient(api_key=api_key)
+        self.model = "easy-gpt-mini"
+        self.conversations = {}
+
+    def new_chat(self, chat_id, system_prompt):
+        conv = self.client.create_conversation(
+            model=self.model,
+            system_prompt=system_prompt
+        )
+        self.conversations[chat_id] = conv
+        return conv
+
+    def send(self, chat_id, message, retries=3):
+        conv = self.conversations.get(chat_id)
+        if not conv:
+            raise ValueError("Chat ID not found")
+
+        attempt = 0
+        while attempt < retries:
+            try:
+                # chill for a sec so the api doesnt think we're spamming
+                time.sleep(0.5)
+                response = conv.send_message(message)
+                return response.text
+            except Exception as e:
+                print(f"bruh attempt {attempt+1} failed: {e}")
+                attempt += 1
+                # wait longer before trying again
+                time.sleep(2 + random.random() * 2)
+
+        return "nah it dead after retries"
+
+    def stream(self, chat_id, message):
+        conv = self.conversations.get(chat_id)
+        if not conv:
+            raise ValueError("Chat ID not found")
+
+        time.sleep(0.5)
+        output = []
+        for chunk in conv.stream_message(message):
+            text = getattr(chunk, "text", "")
+            output.append(text)
+            print(text, end="", flush=True)
+        print()
+        return "".join(output)
+
+    def batch_run(self, chat_id, messages):
+        results = []
+        for msg in messages:
+            results.append(self.send(chat_id, msg))
+            # pause between each msg so we dont get smacked with 403 again
+            time.sleep(1.5)
+        return results
+
+    def reset_chat(self, chat_id, system_prompt):
+        self.new_chat(chat_id, system_prompt)
+
+
+def main():
+    app = AIApp(api_key="E1AZskbxIvFMcg6HnzpTPe7Ug27GsEU1")
+
+    app.new_chat("general", "You are a helpful assistant that answers clearly and briefly.")
+    app.new_chat("story", "You are a creative writer who writes engaging sci-fi stories.")
+    app.new_chat("code", "You are a senior Python developer who writes clean code.")
+
+    r1 = app.send("general", "What is machine learning?")
+    r2 = app.send("general", "Give me three examples of it in real life.")
+    r3 = app.send("code", "Write a Python function to sort a list using quicksort.")
+
+    print(r1)
+    print(r2)
+    print(r3)
+
+    story = app.stream("story", "Write a short story about AI discovering music.")
+
+    more = app.batch_run("general", [
+        "Explain gravity simply",
+        "What is photosynthesis?",
+        "How does a CPU work?"
+    ])
+
+    for m in more:
+        print(m)
+
+    app.reset_chat("general", "You are a strict but fair tutor.")
+
+    r4 = app.send("general", "Explain recursion with an example.")
+
+    print(r4)
+
+
+if __name__ == "__main__":
+    main()
